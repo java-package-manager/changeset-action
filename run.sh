@@ -32,7 +32,6 @@ push() {
   fi
 }
 
-plan="$(jpm changeset status 2>&1 || true)"
 git checkout -q -B "$branch"
 trap 'git checkout -q "$base" 2>/dev/null || true' EXIT
 jpm changeset version
@@ -113,16 +112,69 @@ title="${INPUT_TITLE:-${version:+Version $version}}"
 title="${title:-Version packages}"
 git add -A
 git commit -q -m "$title"
-body="This pull request was opened by [changeset-action](https://github.com/java-package-manager/changeset-action). Merging it releases:
 
-\`\`\`
-$plan
-\`\`\`
+# The released modules' new changelog entries, as Markdown. Each change names the commit that added its changeset and
+# that commit's author; a shallow clone does not know the commit, so there the changes are listed without it.
+changelog() {
+  local tmp f sha login link thanks i shallow
+  local web="${GITHUB_SERVER_URL:-https://github.com}"
+  local repo="${GITHUB_REPOSITORY:-}"
+  local sets=() logs=()
+  tmp="$(mktemp -d)"
+  mkdir "$tmp/changesets"
+  : > "$tmp/commits"
+  : > "$tmp/names"
+  shallow="$(git rev-parse --is-shallow-repository)"
+  while IFS= read -r f; do
+    case "${f##*/}" in [Rr][Ee][Aa][Dd][Mm][Ee].md) continue ;; *.md) ;; *) continue ;; esac
+    i="$tmp/changesets/${f##*/}"
+    git show "HEAD~1:./$f" > "$i"
+    sets+=("$i")
+    link="" thanks="" sha=""
+    if [ "$shallow" = false ]; then sha="$(git log --diff-filter=A -1 --format=%H HEAD~1 -- "$f")"; fi
+    if [ -n "$sha" ]; then
+      link="${sha:0:7}"
+      if [ -n "$repo" ]; then
+        link="[\`$link\`]($web/$repo/commit/$sha)"
+        if login="$(gh api "repos/$repo/commits/$sha" --jq '.author.login // empty' 2>/dev/null)" && [ -n "$login" ]; then
+          thanks="Thanks [@$login]($web/${login%"[bot]"})!"
+          case "$login" in *"[bot]") thanks="Thanks [@$login]($web/apps/${login%"[bot]"})!" ;; esac
+        fi
+      fi
+    fi
+    printf '%s\t%s\t%s\n' "$i" "$link" "$thanks" >> "$tmp/commits"
+  done < <(git -c core.quotePath=false ls-tree --name-only HEAD~1 .changeset/ | LC_ALL=C sort)
+  while IFS= read -r f; do
+    logs+=("./$f")
+    printf './%s\t%s\n' "$f" "$(sed -nE 's/^[[:space:]{]*"name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$(dirname "$f")/project.jsonc" 2>/dev/null | head -n1)" >> "$tmp/names"
+  done < <(git -c core.quotePath=false diff --relative --diff-filter=AM --name-only HEAD~1 HEAD -- CHANGELOG.md '**/CHANGELOG.md')
+  if [ "${#logs[@]}" -gt 0 ]; then
+    awk "$@" -f "$(dirname "${BASH_SOURCE[0]}")/changelog.awk" kind=commits "$tmp/commits" kind=changesets "${sets[@]}" \
+      kind=names "$tmp/names" kind=changelogs "${logs[@]}"
+  fi
+  rm -rf "$tmp"
+}
 
-Add more changesets to main and this pull request follows them."
+intro="This pull request was opened by [changeset-action](https://github.com/java-package-manager/changeset-action). When you're ready to do a release, merge it, and the versions below are released automatically. If you're not ready yet, that's fine: whenever you add more changesets to \`$base\`, this pull request is updated."
+body="$intro
+
+# Releases
+
+$(changelog)"
+# GitHub allows 65536 characters
+if [ "${#body}" -gt 60000 ]; then
+  body="$intro
+
+# Releases
+
+The changelog is too long for a pull request description; see the changed CHANGELOG.md files.
+
+$(changelog -v brief=1)"
+fi
 
 if [ "$dry" = "true" ]; then
-  echo "Dry run: committed \"$title\" on $branch; nothing is pushed."
+  echo "Dry run: committed \"$title\" on $branch; nothing is pushed. The pull request's description:"
+  printf '%s\n' "$body"
   git log --oneline -1
   exit 0
 fi
@@ -130,10 +182,10 @@ fi
 push -q --force origin "$branch"
 number="$(gh pr list --head "$branch" --base "$base" --state open --json number --jq '.[0].number // empty')"
 if [ -n "$number" ]; then
-  gh pr edit "$number" --title "$title" --body "$body" >/dev/null
+  gh pr edit "$number" --title "$title" --body-file - <<< "$body" >/dev/null
   echo "Updated #$number"
 else
-  gh pr create --head "$branch" --base "$base" --title "$title" --body "$body" >/dev/null
+  gh pr create --head "$branch" --base "$base" --title "$title" --body-file - <<< "$body" >/dev/null
   number="$(gh pr list --head "$branch" --base "$base" --state open --json number --jq '.[0].number')"
   echo "Opened #$number"
 fi

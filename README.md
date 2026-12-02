@@ -3,7 +3,9 @@
 A GitHub Action for [jpm-changeset](https://github.com/java-package-manager/jpm-changeset), like
 [changesets/action](https://github.com/changesets/action) for npm. On every push to main it keeps a
 "Version <version>" pull request with what `jpm changeset version` changes: the bumped versions, the
-changelogs and the deleted changesets. Empty changesets (`jpm changeset add --empty`) release nothing, so
+changelogs and the deleted changesets. Its description is the changelog of the release: each module's changes,
+with the commit that added each changeset and a thanks to its author (with `fetch-depth: 0`; a shallow clone
+does not know the commits). Empty changesets (`jpm changeset add --empty`) release nothing, so
 when they are all that is pending there is no pull request; they are deleted with the next release. Merging that pull request releases: the action tags every module
 whose version has no tag yet (`jpm changeset publish`), pushes the new tags and creates a GitHub
 release for each, with the module's changelog entry as its notes; a prerelease version (`1.4.0-beta.0`) becomes
