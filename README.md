@@ -37,6 +37,26 @@ The action installs jpm with [setup-jpm](https://github.com/java-package-manager
 on `PATH` yet. To choose its version, JDK or cache, add `java-package-manager/setup-jpm@v1` with those inputs
 before the action; jpm is then not installed again.
 
+CI that runs `jpm check` or `jpm changeset status --check` on pull requests needs `fetch-depth: 0` too. The check
+compares the pull request with main, which the default checkout does not download, so it fails with
+`no branch to compare with`:
+
+```yaml
+name: CI
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: java-package-manager/setup-jpm@v1
+      - run: jpm check --frozen
+```
+
 To publish to Maven Central as well (with jpm-publish installed):
 
 ```yaml
