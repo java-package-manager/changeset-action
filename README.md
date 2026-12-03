@@ -71,6 +71,33 @@ To publish to Maven Central as well (with jpm-publish installed):
 The project declares jpm-changeset (`jpm add github:java-package-manager/jpm-changeset`), and jpm-publish to
 publish.
 
+## GitHub App
+
+GitHub starts no workflows for a pull request opened with the default token, so CI does not run on the version
+pull request. A GitHub App fixes that without a personal access token to renew. Each organization has its own
+app: its private key does not expire, and the action makes a token from it that lasts at most an hour.
+
+An organization owner creates it once, with [gh](https://cli.github.com) and Python 3:
+
+```sh
+gh auth refresh -s admin:org
+./create-app.py my-organization
+```
+
+Confirm in the browser, then choose the repositories to install the app on. The script stores the app's client ID
+and private key as the organization's variable `CHANGESET_APP_CLIENT_ID` and secret `CHANGESET_APP_PRIVATE_KEY`
+(on the free plan, only public repositories can read them). Then:
+
+```yaml
+      - uses: java-package-manager/changeset-action@v1
+        with:
+          app-client-id: ${{ vars.CHANGESET_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.CHANGESET_APP_PRIVATE_KEY }}
+```
+
+The app is only used for the version pull request and its branch. Tags and releases still use `github-token`, so
+using the app does not start workflows on `push: tags` or `release`.
+
 ## Inputs
 
 | Input | Default | |
@@ -82,6 +109,7 @@ publish.
 | `branch` | `changeset-release/<branch>` | The pull request's branch |
 | `working-directory` | `.` | The jpm project's folder |
 | `github-token` | `github.token` | The token that pushes (the version branch and the tags) and opens the pull request. GitHub starts no workflows for a pull request opened or pushed with the default token; use a personal access token or a GitHub App token when CI should run on it. The action pushes with it, not with the credentials `actions/checkout` stored, so checkout needs no `token` |
+| `app-client-id`, `app-private-key` | | The client ID and private key of a [GitHub App](#github-app) to use instead of `github-token` for the version branch and pull request |
 | `dry-run` | `false` | Version and commit on the branch, but push nothing and open no pull request |
 
 Outputs: `pull-request` (its number, when one is open), `published` (`"true"` when this run released) and

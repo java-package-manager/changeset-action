@@ -14,6 +14,13 @@ out="${GITHUB_OUTPUT:-/dev/null}"
 command -v jpm >/dev/null || { echo "::error::jpm is not on PATH, although the action installs it when it is missing"; exit 1; }
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "::error::not in a git repository; check out the repository first"; exit 1; }
 
+# with a GitHub App, commits and tags are by its bot user
+if [ -n "${APP_SLUG:-}" ] && ! git config user.name >/dev/null && ! git config user.email >/dev/null; then
+  if id="$(gh api "users/$APP_SLUG%5Bbot%5D" --jq .id 2>/dev/null)" && [ -n "$id" ]; then
+    git config user.name "$APP_SLUG[bot]"
+    git config user.email "$id+$APP_SLUG[bot]@users.noreply.github.com"
+  fi
+fi
 git config user.name >/dev/null || git config user.name "github-actions[bot]"
 git config user.email >/dev/null || git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -179,6 +186,8 @@ if [ "$dry" = "true" ]; then
   exit 0
 fi
 
+# the app makes only the pull request: tags and releases made with it would start the workflows that run on them
+if [ -n "${APP_TOKEN:-}" ]; then export GH_TOKEN="$APP_TOKEN"; fi
 push -q --force origin "$branch"
 number="$(gh pr list --head "$branch" --base "$base" --state open --json number --jq '.[0].number // empty')"
 if [ -n "$number" ]; then
