@@ -33,6 +33,14 @@ inputs:
     description: "The token that pushes (instead of the credentials actions/checkout stored) and opens the pull request; pull requests opened or pushed with the default token do not start workflows"
     required: false
     default: ${{ github.token }}
+  app-client-id:
+    description: "The client ID of a GitHub App that pushes the version branch and opens the pull request, instead of github-token; tags and releases still use github-token (needs app-private-key)"
+    required: false
+    default: ""
+  app-private-key:
+    description: "The private key of the GitHub App (needs app-client-id)"
+    required: false
+    default: ""
   dry-run:
     description: "Version on the branch and commit, but push nothing and open no pull request (for testing)"
     required: false
@@ -52,6 +60,23 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Check the GitHub App inputs
+      if: (inputs.app-client-id == '') != (inputs.app-private-key == '')
+      shell: bash
+      run: |
+        echo "::error::set both app-client-id and app-private-key, or neither (is the secret available to this repository?)"
+        exit 1
+
+    - name: Create a GitHub App token
+      id: app
+      if: inputs.app-client-id != '' && inputs.app-private-key != ''
+      uses: actions/create-github-app-token@v3
+      with:
+        client-id: ${{ inputs.app-client-id }}
+        private-key: ${{ inputs.app-private-key }}
+        permission-contents: write
+        permission-pull-requests: write
+
     - name: Look for jpm
       id: jpm
       shell: bash
@@ -68,6 +93,8 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         GH_TOKEN: ${{ inputs.github-token }}
+        APP_TOKEN: ${{ steps.app.outputs.token }}
+        APP_SLUG: ${{ steps.app.outputs.app-slug }}
         INPUT_PUBLISH: ${{ inputs.publish }}
         INPUT_PUBLISH_ARGS: ${{ inputs.publish-args }}
         INPUT_GITHUB_RELEASE: ${{ inputs.github-release }}
