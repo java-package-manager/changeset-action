@@ -37,6 +37,9 @@ The action installs jpm with [setup-jpm](https://github.com/java-package-manager
 on `PATH` yet. To choose its version, JDK or cache, add `java-package-manager/setup-jpm@v1` with those inputs
 before the action; jpm is then not installed again.
 
+With this workflow, CI on the version pull request waits for a click. To start it automatically, see
+[Run CI on the version pull request](#run-ci-on-the-version-pull-request).
+
 CI that runs `jpm check` or `jpm changeset status --check` on pull requests needs `fetch-depth: 0` too. The check
 compares the pull request with main, which the default checkout does not download, so it fails with
 `no branch to compare with`:
@@ -71,22 +74,44 @@ To publish to Maven Central as well (with jpm-publish installed):
 The project declares jpm-changeset (`jpm add github:java-package-manager/jpm-changeset`), and jpm-publish to
 publish.
 
-## GitHub App
+## Run CI on the version pull request
 
-GitHub starts no workflows for a pull request opened with the default token, so CI does not run on the version
-pull request. A GitHub App fixes that without a personal access token to renew. Each organization has its own
-app: its private key does not expire, and the action makes a token from it that lasts at most an hour.
+By default, the action uses the workflow's own token (`github.token`). CI for pull requests made with that token
+does not start by itself: someone with write access must click **Approve workflows to run** on the pull request,
+again after each update. Workflows on `push` do not run for the version branch at all. This is
+[how GitHub prevents endless workflow runs](https://docs.github.com/en/actions/concepts/security/github_token).
 
-An organization owner creates it once, with [gh](https://cli.github.com) and Python 3:
+To run CI automatically, use a GitHub App or a personal access token:
+
+| | Default token | GitHub App | Personal access token |
+|---|---|---|---|
+| CI on the pull request | After a click | Automatic | Automatic |
+| Setup | None | Once per organization or account | Once per token |
+| To renew | Nothing | Nothing | The token, when it expires |
+| Tags and releases start other workflows | No | No | Yes |
+
+Your CI must run on pull requests (`on: pull_request`), and its branch filters must not exclude the base branch.
+
+### With a GitHub App (recommended)
+
+**1. Create the app.** For an organization, an owner runs this once, with [gh](https://cli.github.com) and
+Python 3:
 
 ```sh
 gh auth refresh -s admin:org
+git clone https://github.com/java-package-manager/changeset-action
+cd changeset-action
 ./create-app.py my-organization
 ```
 
-Confirm in the browser, then choose the repositories to install the app on. The script stores the app's client ID
-and private key as the organization's variable `CHANGESET_APP_CLIENT_ID` and secret `CHANGESET_APP_PRIVATE_KEY`
-(on the free plan, only public repositories can read them). Then:
+Confirm in the browser. The script creates a private app and stores its client ID as the organization variable
+`CHANGESET_APP_CLIENT_ID` and its private key as the organization secret `CHANGESET_APP_PRIVATE_KEY`.
+On the free plan, private repositories cannot read organization variables and secrets; add both to those
+repositories instead, as in the manual steps below.
+
+**2. Install the app** on the repositories that use the action. The script opens the page.
+
+**3. Give the app to the action:**
 
 ```yaml
       - uses: java-package-manager/changeset-action@v1
@@ -95,8 +120,48 @@ and private key as the organization's variable `CHANGESET_APP_CLIENT_ID` and sec
           app-private-key: ${{ secrets.CHANGESET_APP_PRIVATE_KEY }}
 ```
 
-The app is only used for the version pull request and its branch. Tags and releases still use `github-token`, so
-using the app does not start workflows on `push: tags` or `release`.
+Keep the workflow's `permissions`: tags and releases still use `github-token`. The action makes a new app token
+in each run, for this repository only, and it lasts at most an hour.
+
+<details>
+<summary>Create the app by hand (personal accounts, or without the script)</summary>
+
+1. Open [New GitHub App](https://github.com/settings/apps/new). For an organization, use its
+   **Settings → Developer settings → GitHub Apps → New GitHub App**.
+2. Enter a name and a homepage URL, and turn off **Webhook → Active**.
+3. Under **Repository permissions**, set **Contents** and **Pull requests** to **Read and write**.
+4. Create the app, copy its **Client ID**, and click **Generate a private key**.
+5. Click **Install App** and choose the repositories.
+6. In each repository, under **Settings → Secrets and variables → Actions**, add the client ID as the variable
+   `CHANGESET_APP_CLIENT_ID` and the content of the downloaded `.pem` file as the secret
+   `CHANGESET_APP_PRIVATE_KEY`. Then delete the file.
+
+</details>
+
+### With a personal access token
+
+Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for the repository with
+**Contents** and **Pull requests** set to **Read and write**, and store it as a secret:
+
+```yaml
+      - uses: java-package-manager/changeset-action@v1
+        with:
+          github-token: ${{ secrets.CHANGESET_TOKEN }}
+```
+
+The action also makes tags and releases with this token, so workflows on `push: tags` or `release` run for them.
+
+### If it does not work
+
+- **CI still waits for approval:** a pull request opened earlier with the default token changes with the next push
+  to main that updates it.
+- **`set both app-client-id and app-private-key`:** one of them is empty. Check the names, and that the repository
+  can read the variable and the secret.
+- **Creating the app token fails:** check that the app is installed on this repository, and that the client ID and
+  key are from the same app.
+- **`GitHub Actions is not permitted to create or approve pull requests`:** the default token is in use. Set up an
+  app or a personal access token, or turn on **Settings → Actions → General → Allow GitHub Actions to create and
+  approve pull requests**.
 
 ## Inputs
 
@@ -108,8 +173,8 @@ using the app does not start workflows on `push: tags` or `release`.
 | `title` | `Version <version>` | The pull request's title and its commit's message |
 | `branch` | `changeset-release/<branch>` | The pull request's branch |
 | `working-directory` | `.` | The jpm project's folder |
-| `github-token` | `github.token` | The token that pushes (the version branch and the tags) and opens the pull request. GitHub starts no workflows for a pull request opened or pushed with the default token; use a personal access token or a GitHub App token when CI should run on it. The action pushes with it, not with the credentials `actions/checkout` stored, so checkout needs no `token` |
-| `app-client-id`, `app-private-key` | | The client ID and private key of a [GitHub App](#github-app) to use instead of `github-token` for the version branch and pull request |
+| `github-token` | `github.token` | The token that pushes (the version branch and the tags) and opens the pull request. With the default token, CI on the pull request [waits for approval](#run-ci-on-the-version-pull-request). The action pushes with it, not with the credentials `actions/checkout` stored, so checkout needs no `token` |
+| `app-client-id`, `app-private-key` | | The client ID and private key of a [GitHub App](#with-a-github-app-recommended) to use instead of `github-token` for the version branch and pull request |
 | `dry-run` | `false` | Version and commit on the branch, but push nothing and open no pull request |
 
 Outputs: `pull-request` (its number, when one is open), `published` (`"true"` when this run released) and
