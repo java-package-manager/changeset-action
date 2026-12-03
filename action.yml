@@ -52,6 +52,16 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Look for jpm
+      id: jpm
+      shell: bash
+      run: |
+        if command -v jpm >/dev/null; then echo "installed=true"; else echo "installed=false"; fi >> "$GITHUB_OUTPUT"
+
+    - name: Install jpm
+      if: steps.jpm.outputs.installed == 'false'
+      uses: java-package-manager/setup-jpm@v1
+
     - name: Version or publish
       id: run
       shell: bash

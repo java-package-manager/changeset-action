@@ -11,7 +11,7 @@ branch="${INPUT_BRANCH:-changeset-release/$base}"
 dry="${INPUT_DRY_RUN:-false}"
 out="${GITHUB_OUTPUT:-/dev/null}"
 
-command -v jpm >/dev/null || { echo "::error::jpm is not on PATH; add java-package-manager/setup-jpm@v1 before this action"; exit 1; }
+command -v jpm >/dev/null || { echo "::error::jpm is not on PATH, although the action installs it when it is missing"; exit 1; }
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "::error::not in a git repository; check out the repository first"; exit 1; }
 
 git config user.name >/dev/null || git config user.name "github-actions[bot]"

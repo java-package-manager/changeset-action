@@ -2,7 +2,7 @@
 
 A GitHub Action for [jpm-changeset](https://github.com/java-package-manager/jpm-changeset), like
 [changesets/action](https://github.com/changesets/action) for npm. On every push to main it keeps a
-"Version <version>" pull request with what `jpm changeset version` changes: the bumped versions, the
+`Version <version>` pull request with what `jpm changeset version` changes: the bumped versions, the
 changelogs and the deleted changesets. Its description is the changelog of the release: each module's changes,
 with the commit that added each changeset and a thanks to its author (with `fetch-depth: 0`; a shallow clone
 does not know the commits). Empty changesets (`jpm changeset add --empty`) release nothing, so
@@ -30,9 +30,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: java-package-manager/setup-jpm@v1
       - uses: java-package-manager/changeset-action@v1
 ```
+
+The action installs jpm with [setup-jpm](https://github.com/java-package-manager/setup-jpm) when it is not
+on `PATH` yet. To choose its version, JDK or cache, add `java-package-manager/setup-jpm@v1` with those inputs
+before the action; jpm is then not installed again.
 
 To publish to Maven Central as well (with jpm-publish installed):
 

@@ -112,12 +112,43 @@ jobs:
           printf '%s\n' "$out" | grep -q 'publish is true, but jpm publish is not installed'
           test -z "$(git tag -l 1.1.0)"
 
+  # no setup-jpm here: the action installs jpm (the other jobs have it on PATH, so the action skips that)
+  installs-jpm:
+    name: dry run without setup-jpm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: action
+      - name: A project with a changeset, without jpm
+        run: |
+          set -eux
+          ! command -v jpm
+          mkdir -p sample/src/app sample/.changeset && cd sample
+          printf '{\n  "name": "app",\n  "version": "1.0.0",\n  "extensions": { "github:java-package-manager/jpm-changeset": "^0.3.1" }\n}\n' > project.jsonc
+          printf 'package app; public class A {}\n' > src/app/A.java
+          printf '.cache/\ndist/\n' > .gitignore
+          printf -- '---\n"app": minor\n---\n\nAdd a greeting.\n' > .changeset/greeting.md
+          git init -q -b main
+          git -c user.name=ci -c user.email=ci@example.com add -A
+          git -c user.name=ci -c user.email=ci@example.com commit -qm init
+      - uses: ./action
+        with:
+          working-directory: sample
+          dry-run: "true"
+      - name: The version commit is on the release branch
+        working-directory: sample
+        run: |
+          set -eux
+          command -v jpm
+          test "$(git log -1 --format=%s changeset-release/main)" = "Version 1.1.0"
+
   # A push to main whose VERSION has no tag yet is released, once every test passes: a tag v<version>
   # (v1.2.3), a GitHub release, and the major tag (v1) moved to it, so `changeset-action@v1` always gets the newest v1.x.y.
   release:
     name: release
     if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    needs: [dry-run, release-dry-run]
+    needs: [dry-run, release-dry-run, installs-jpm]
     runs-on: ubuntu-latest
     permissions:
       contents: write
