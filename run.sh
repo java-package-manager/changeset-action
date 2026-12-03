@@ -24,8 +24,8 @@ fi
 git config user.name >/dev/null || git config user.name "github-actions[bot]"
 git config user.email >/dev/null || git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-# pushes with github-token, not with the credentials actions/checkout stored: GitHub starts no workflows for a push
-# made with github.token, so CI would not run on the version pull request although github-token is another token.
+# pushes with github-token, not with the credentials actions/checkout stored: CI on a pull
+# request pushed with github.token waits for approval, although github-token is another token.
 # An empty http.<server>/.extraheader drops the header checkout set; the next one sends github-token.
 push() {
   if [ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
