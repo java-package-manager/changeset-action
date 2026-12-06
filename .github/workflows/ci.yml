@@ -17,11 +17,11 @@ jobs:
         run: |
           set -eux
           mkdir -p sample/src/app && cd sample
-          printf '{\n  "name": "app",\n  "version": "1.0.0",\n  "extensions": { "github:java-package-manager/jpm-changeset": "^0.3.1" }\n}\n' > project.jsonc
+          printf '{\n  "name": "app",\n  "version": "1.0.0",\n  "extensions": { "github:java-package-manager/jpm-changeset": "^0.6.0" }\n}\n' > project.jsonc
           printf 'package app; public class A {}\n' > src/app/A.java
           printf '.cache/\ndist/\n' > .gitignore
           jpm install
-          jpm changeset add --minor -m "Add a greeting."
+          jpm changeset add --minor --message "Add a greeting."
           git init -q -b main
           git -c user.name=ci -c user.email=ci@example.com add -A
           git -c user.name=ci -c user.email=ci@example.com commit -qm init
@@ -63,12 +63,12 @@ jobs:
         run: |
           set -eux
           mkdir -p sample/src/app && cd sample
-          printf '{\n  "name": "app",\n  "group": "com.example",\n  "version": "1.1.0",\n  "extensions": { "github:java-package-manager/jpm-changeset": "^0.3.1" }\n}\n' > project.jsonc
+          printf '{\n  "name": "app",\n  "group": "com.example",\n  "version": "1.1.0",\n  "extensions": { "github:java-package-manager/jpm-changeset": "^0.6.0" }\n}\n' > project.jsonc
           printf 'package app; public class A {}\n' > src/app/A.java
           printf '.cache/\ndist/\n' > .gitignore
           printf '# app\n\n## 1.1.0\n\n### Minor changes\n\n- Add a greeting.\n' > CHANGELOG.md
           jpm install
-          jpm changeset add --empty -m "Only CI changed."
+          jpm changeset add --empty --message "Only CI changed."
           git init -q -b main
           git -c user.name=ci -c user.email=ci@example.com add -A
           git -c user.name=ci -c user.email=ci@example.com commit -qm init
@@ -109,7 +109,7 @@ jobs:
             exit 1
           fi
           printf '%s\n' "$out" | sed 's/^::error::/(expected) /'
-          printf '%s\n' "$out" | grep -q 'publish is true, but jpm publish is not installed'
+          printf '%s\n' "$out" | grep -q 'publish is true, but nothing provides jpm publish'
           test -z "$(git tag -l 1.1.0)"
 
   # no setup-jpm here: the action installs jpm (the other jobs have it on PATH, so the action skips that)
@@ -125,7 +125,7 @@ jobs:
           set -eux
           ! command -v jpm
           mkdir -p sample/src/app sample/.changeset && cd sample
-          printf '{\n  "name": "app",\n  "version": "1.0.0",\n  "extensions": { "github:java-package-manager/jpm-changeset": "^0.3.1" }\n}\n' > project.jsonc
+          printf '{\n  "name": "app",\n  "version": "1.0.0",\n  "extensions": { "github:java-package-manager/jpm-changeset": "^0.6.0" }\n}\n' > project.jsonc
           printf 'package app; public class A {}\n' > src/app/A.java
           printf '.cache/\ndist/\n' > .gitignore
           printf -- '---\n"app": minor\n---\n\nAdd a greeting.\n' > .changeset/greeting.md

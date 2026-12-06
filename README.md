@@ -16,7 +16,7 @@ publishes each module with `jpm publish --module <name>` before it tags it; `pub
 `publish: false` never publishes. A tag or GitHub release that publishing made already, at the released commit
 (mc-publish's GitHub releases do), is kept: the release gets the changelog entry as its notes, and its files stay.
 
-It needs jpm-changeset 0.3.1 or newer.
+It needs jpm-changeset 0.6.0 or newer and jpm 0.23.0 or newer.
 
 ```yaml
 name: Release
