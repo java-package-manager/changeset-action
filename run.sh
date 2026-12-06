@@ -27,12 +27,19 @@ git config user.email >/dev/null || git config user.email "41898282+github-actio
 # pushes with github-token, not with the credentials actions/checkout stored: CI on a pull
 # request pushed with github.token waits for approval, although github-token is another token.
 # An empty http.<server>/.extraheader drops the header checkout set; the next one sends github-token.
+# The header is masked whenever GH_TOKEN is set, not in git_remote: its output is read, so it prints only git's.
+mask_token() {
+  if [ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+    echo "::add-mask::$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+  fi
+}
+mask_token
+
 git_remote() {
   if [ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
     local server="${GITHUB_SERVER_URL:-https://github.com}"
     local auth
     auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
-    echo "::add-mask::$auth"
     git -c "http.$server/.extraheader=" -c "http.$server/.extraheader=AUTHORIZATION: basic $auth" "$@"
   else
     git "$@"
@@ -210,7 +217,7 @@ if [ "$dry" = "true" ]; then
 fi
 
 # the app makes only the pull request: tags and releases made with it would start the workflows that run on them
-if [ -n "${APP_TOKEN:-}" ]; then export GH_TOKEN="$APP_TOKEN"; fi
+if [ -n "${APP_TOKEN:-}" ]; then export GH_TOKEN="$APP_TOKEN"; mask_token; fi
 push -q --force origin "$branch"
 number="$(gh pr list --head "$branch" --base "$base" --state open --json number --jq '.[0].number // empty')"
 if [ -n "$number" ]; then
