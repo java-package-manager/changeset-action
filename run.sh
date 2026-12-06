@@ -27,16 +27,20 @@ git config user.email >/dev/null || git config user.email "41898282+github-actio
 # pushes with github-token, not with the credentials actions/checkout stored: CI on a pull
 # request pushed with github.token waits for approval, although github-token is another token.
 # An empty http.<server>/.extraheader drops the header checkout set; the next one sends github-token.
-push() {
+git_remote() {
   if [ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
     local server="${GITHUB_SERVER_URL:-https://github.com}"
     local auth
     auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
     echo "::add-mask::$auth"
-    git -c "http.$server/.extraheader=" -c "http.$server/.extraheader=AUTHORIZATION: basic $auth" push "$@"
+    git -c "http.$server/.extraheader=" -c "http.$server/.extraheader=AUTHORIZATION: basic $auth" "$@"
   else
-    git push "$@"
+    git "$@"
   fi
+}
+
+push() {
+  git_remote push "$@"
 }
 
 git checkout -q -B "$branch"
@@ -64,7 +68,7 @@ if [ -z "$(git status --porcelain -- . ':(exclude).changeset')" ]; then
     "") publish="$installed" ;;
     true)
       if [ "$installed" = false ]; then
-        echo "::error::publish is true, but jpm publish is not installed; add it with \`jpm add github:java-package-manager/jpm-publish\`"
+        echo "::error::publish is true, but nothing provides jpm publish; add maven-publish or mc-publish, e.g. \`jpm add maven-publish\`"
         exit 1
       fi
       publish=true
@@ -96,9 +100,23 @@ if [ -z "$(git status --porcelain -- . ':(exclude).changeset')" ]; then
     echo "Dry run: tagged $tags; nothing is pushed and no release is created."
     exit 0
   fi
+  # jpm publish may have made a tag already, at the same commit: mc-publish's GitHub releases create the tag with
+  # the release, before jpm changeset publish tags. That one stays; a tag at another commit is an error.
   refs=()
-  for t in $tags; do refs+=("refs/tags/$t"); done
-  push -q origin "${refs[@]}"
+  for t in $tags; do
+    remote="$(git_remote ls-remote --tags origin "refs/tags/$t" "refs/tags/$t^{}" | tail -n1 | cut -f1)"
+    if [ -z "$remote" ]; then
+      refs+=("refs/tags/$t")
+    elif [ "$remote" != "$(git rev-parse "$t^{commit}")" ]; then
+      echo "::error::the tag $t exists on origin at $remote, not at the released commit $(git rev-parse "$t^{commit}")"
+      exit 1
+    else
+      echo "The tag $t exists on origin already, at the released commit"
+    fi
+  done
+  if [ ${#refs[@]} -gt 0 ]; then
+    push -q origin "${refs[@]}"
+  fi
   echo "Pushed $tags"
   if [ "${INPUT_GITHUB_RELEASE:-true}" = "true" ]; then
     for t in $tags; do
@@ -106,8 +124,13 @@ if [ -z "$(git status --porcelain -- . ':(exclude).changeset')" ]; then
       notes="$(git tag -l "$t" --format='%(contents:body)')"
       pre=()
       case "${t##*@}" in *-*) pre=(--prerelease) ;; esac
-      gh release create "$t" --verify-tag --title "${name:-$t}" --notes "${notes:-$t}" "${pre[@]}" >/dev/null
-      echo "Released $t"
+      if gh release view "$t" >/dev/null 2>&1; then
+        gh release edit "$t" --title "${name:-$t}" --notes "${notes:-$t}" "${pre[@]}" >/dev/null
+        echo "Added the changelog to the release $t"
+      else
+        gh release create "$t" --verify-tag --title "${name:-$t}" --notes "${notes:-$t}" "${pre[@]}" >/dev/null
+        echo "Released $t"
+      fi
     done
   fi
   exit 0

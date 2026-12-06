@@ -9,11 +9,14 @@ does not know the commits). Empty changesets (`jpm changeset add --empty`) relea
 when they are all that is pending there is no pull request; they are deleted with the next release. Merging that pull request releases: the action tags every module
 whose version has no tag yet (`jpm changeset publish`), pushes the new tags and creates a GitHub
 release for each, with the module's changelog entry as its notes; a prerelease version (`1.4.0-beta.0`) becomes
-a GitHub prerelease. A release needs no jpm publish: it is the tag and the GitHub release. When
-[jpm-publish](https://github.com/java-package-manager/jpm-publish) is installed (in the project or globally),
-the action publishes with it before it tags; `publish: true` requires that, and `publish: false` never publishes.
+a GitHub prerelease. A release needs no jpm publish: it is the tag and the GitHub release. When an extension
+provides `jpm publish` ([maven-publish](https://github.com/java-package-manager/maven-publish),
+[mc-publish](https://github.com/java-package-manager/mc-publish), in the project or globally), the action
+publishes each module with `jpm publish --module <name>` before it tags it; `publish: true` requires that, and
+`publish: false` never publishes. A tag or GitHub release that publishing made already, at the released commit
+(mc-publish's GitHub releases do), is kept: the release gets the changelog entry as its notes, and its files stay.
 
-It needs jpm-changeset 0.3.1 or newer.
+It needs jpm-changeset 0.6.0 or newer and jpm 0.23.0 or newer.
 
 ```yaml
 name: Release
@@ -60,19 +63,19 @@ jobs:
       - run: jpm check --frozen
 ```
 
-To publish to Maven Central as well (with jpm-publish installed):
+To publish to Maven Central as well (with maven-publish installed):
 
 ```yaml
       - uses: java-package-manager/changeset-action@v1
         with:
-          publish-args: central
+          publish-args: --repository central
         env:
-          JPM_PUBLISH_CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
-          JPM_PUBLISH_CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_PUBLISH_CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          MAVEN_PUBLISH_CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
 ```
 
-The project declares jpm-changeset (`jpm add github:java-package-manager/jpm-changeset`), and jpm-publish to
-publish.
+The project declares jpm-changeset (`jpm add changeset`, 0.6.0 or newer to publish through the `publish` alias),
+and maven-publish or mc-publish to publish.
 
 ## Run CI on the version pull request
 
@@ -168,7 +171,7 @@ The action also makes tags and releases with this token, so workflows on `push: 
 | Input | Default | |
 |---|---|---|
 | `publish` | (detected) | Publish with jpm publish before tagging. Left out: when jpm publish is installed. `true`: always, and fail when it is not installed. `false`: never, only tag |
-| `publish-args` | | When publishing: arguments for `jpm changeset publish`, which passes them to `jpm publish` (such as a repository name) |
+| `publish-args` | | When publishing: arguments for `jpm changeset publish`, which passes them to `jpm publish` (such as `--repository central`) |
 | `github-release` | `true` | Create a GitHub release for each new tag |
 | `title` | `Version <version>` | The pull request's title and its commit's message |
 | `branch` | `changeset-release/<branch>` | The pull request's branch |
