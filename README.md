@@ -11,7 +11,7 @@ whose version has no tag yet (`jpm changeset publish`), pushes the new tags and 
 release for each, with the module's changelog entry as its notes; a prerelease version (`1.4.0-beta.0`) becomes
 a GitHub prerelease. A release needs no jpm publish: it is the tag and the GitHub release. When an extension
 provides `jpm publish` ([maven-publish](https://github.com/java-package-manager/maven-publish),
-[mc-publish](https://github.com/java-package-manager/mc-publish), in the project or globally), the action
+[mc-publish](https://github.com/java-package-manager/mc-publish), in the project's `"extensions"`), the action
 publishes each module with `jpm publish --module <name>` before it tags it; `publish: true` requires that, and
 `publish: false` never publishes. A tag or GitHub release that publishing made already, at the released commit
 (mc-publish's GitHub releases do), is kept: the release gets the changelog entry as its notes, and its files stay.
