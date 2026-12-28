@@ -1,4 +1,5 @@
-# Writes the changelog of a version pull request: a section for each released module, the largest bump first.
+# Writes the changelog of a version pull request: a section for each released module with changes, the largest bump
+# first. Modules released without changes, such as those that only share a version with others, are left out.
 # Input, in this order (each file's kind is set by a `kind=` argument before it):
 #   commits    a line per changeset: its file, then the commit that added it (as Markdown) and its author ("Thanks ..."),
 #              separated by tabs
@@ -6,7 +7,7 @@
 #   names      a line per CHANGELOG.md: its file, then the module's name, separated by a tab
 #   changelogs the CHANGELOG.md files; the entry at the top of each is the new one
 # Blank lines within a change count as equal with and without spaces: jpm-changeset up to 0.10.1 indents them.
-# With -v brief=1, it lists only the released modules, without their changes.
+# With -v brief=1, it lists only those modules, without their changes.
 
 function trim(s) { sub(/^[ \t\n]+/, "", s); sub(/[ \t\n]+$/, "", s); return s }
 
@@ -97,11 +98,10 @@ kind == "changelogs" {
 END {
   end_bullet()
   for (r = 1; r <= 4; r++) for (l = 1; l <= logs; l++) {
-    if (rank[l] != r || version[l] == "") continue
+    if (rank[l] != r || version[l] == "" || !items[l]) continue
     released = name[file[l]] "@" version[l]
     if (brief) { print "- " released; continue }
     print "## " released "\n"
-    if (!items[l]) print "No changes in this release.\n"
     for (i = 1; i <= items[l]; i++) {
       t = text_of[l, i]
       print (t ~ /^- Updated dependencies: / ? dependencies(t) : t) "\n"
