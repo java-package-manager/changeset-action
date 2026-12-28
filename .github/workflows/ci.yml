@@ -50,6 +50,15 @@ jobs:
           printf '%s\n' "$out" | grep -q '^## app@1.1.0$'
           printf '%s\n' "$out" | grep -qi '^### Minor changes$'
           printf '%s\n' "$out" | grep -qF "commit/$sha) - Add a greeting."
+      - name: The description leaves out modules without changes
+        run: |
+          set -eu
+          mkdir modules && cd modules
+          printf '# changed\n\n## 2.0.0\n\n### Major Changes\n\n- Break it.\n' > a.md
+          printf '# unchanged\n\n## 2.0.0\n\n## 1.0.0\n\n### Major Changes\n\n- Old.\n' > b.md
+          out="$(awk -f ../action/changelog.awk kind=changelogs a.md b.md)"
+          test "$out" = "$(printf '## changed@2.0.0\n\n### Major Changes\n\n- Break it.')"
+          test "$(awk -v brief=1 -f ../action/changelog.awk kind=changelogs a.md b.md)" = "- changed@2.0.0"
 
   release-dry-run:
     name: release dry run on a sample project
