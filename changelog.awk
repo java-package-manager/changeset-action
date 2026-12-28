@@ -5,6 +5,7 @@
 #   changesets the changeset files
 #   names      a line per CHANGELOG.md: its file, then the module's name, separated by a tab
 #   changelogs the CHANGELOG.md files; the entry at the top of each is the new one
+# Blank lines within a change count as equal with and without spaces: jpm-changeset up to 0.10.1 indents them.
 # With -v brief=1, it lists only the released modules, without their changes.
 
 function trim(s) { sub(/^[ \t\n]+/, "", s); sub(/[ \t\n]+$/, "", s); return s }
@@ -14,7 +15,7 @@ function end_changeset(   i, n, lines, text) {
   text = trim(summary)
   n = split(text, lines, "\n")
   text = lines[1]
-  for (i = 2; i <= n; i++) text = text "\n  " lines[i]
+  for (i = 2; i <= n; i++) text = text "\n" (lines[i] ~ /^[ \t]*$/ ? "" : "  " lines[i])
   for (i = 1; i <= modules; i++) queue[module[i], text, ++queued[module[i], text]] = cs
   cs = ""; summary = ""; modules = 0
 }
@@ -90,7 +91,7 @@ kind == "changelogs" {
     if (r < rank[logs]) rank[logs] = r
     text_of[logs, ++items[logs]] = $0
   } else if (/^- /) { end_bullet(); bullet = substr($0, 3) }
-  else if (bullet != "") bullet = bullet "\n" $0
+  else if (bullet != "") bullet = bullet "\n" (/^[ \t]+$/ ? "" : $0)
 }
 
 END {
